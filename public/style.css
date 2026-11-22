@@ -168,7 +168,8 @@ body.app {
 
 /* ---------- Status-Tabs (nur schmal) ---------- */
 .tabs {
-  position: sticky; top: 49px; z-index: 9;
+  /* Die Hoehe der Kopfzeile setzt app.js, da sie je nach Breite umbricht. */
+  position: sticky; top: var(--header-height, 49px); z-index: 9;
   display: flex; gap: var(--space-1); overflow-x: auto; scrollbar-width: none;
   padding: 0 var(--space-2); background: var(--surface); border-bottom: 1px solid var(--border);
 }
@@ -182,13 +183,28 @@ body.app {
 .tab[aria-selected="true"] { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
 
 /* ---------- Ansichtswechsel Board / Learnings ---------- */
-.viewnav { display: flex; gap: var(--space-1); padding: 2px; background: var(--column); border-radius: var(--radius-sm); }
+/* Raster mit gleich grossen Spalten: Beide Schalter sind gleich breit,
+   unabhaengig von der Laenge ihrer Beschriftung. */
+.viewnav {
+  /* minmax(0, 1fr) statt 1fr: Nur so bleiben die Spalten auch dann gleich
+     gross, wenn der Platz in der schmalen Kopfzeile knapp wird. */
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+  gap: var(--space-1); padding: 2px;
+  background: var(--column); border-radius: var(--radius-sm);
+}
 .viewnav__item {
   appearance: none; -webkit-appearance: none;
-  padding: var(--space-1) var(--space-3); min-height: 28px;
+  padding: var(--space-1) var(--space-3); min-height: 28px; text-align: center;
   border: 0; border-radius: var(--radius-sm); background: transparent;
   font: inherit; font-size: 13px; line-height: 16px; color: var(--muted); cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   transition: background-color 150ms ease-out, color 150ms ease-out;
+}
+/* Schmale Kopfzeile: Fuer beide Beschriftungen neben Wortmarke und Buttons
+   fehlt der Platz, deshalb bekommt die Leiste eine eigene Zeile. */
+@media (max-width: 767px) {
+  .header { flex-wrap: wrap; }
+  .viewnav { order: 3; width: 100%; }
 }
 .viewnav__item:hover { color: var(--text); }
 .viewnav__item[aria-pressed="true"] { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: var(--shadow); }
@@ -198,6 +214,8 @@ body.app {
 .learnings__filter { display: grid; grid-template-columns: 1fr; gap: var(--space-2); }
 .learnings__tags { display: flex; gap: var(--space-2); overflow-x: auto; scrollbar-width: none; padding: 2px 0; }
 .learnings__list { display: grid; grid-template-columns: 1fr; gap: var(--space-3); }
+/* Die Leermeldung nimmt alle Spalten ein und steht damit mittig. */
+.learnings__list .empty { grid-column: 1 / -1; }
 .card--learning { gap: var(--space-2); }
 .learning__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); }
 .learning__head .card__desc { -webkit-line-clamp: 2; line-clamp: 2; }

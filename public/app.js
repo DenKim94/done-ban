@@ -995,6 +995,16 @@ const learnings = createLearnings({
   formatTimestamp
 });
 
+/* Die Kopfzeile bricht auf schmalen Fenstern um. Ihre tatsaechliche Hoehe
+   landet als Variable im Dokument, damit die Status-Tabs darunter kleben. */
+const kopfzeile = document.querySelector('.header');
+function merkeKopfhoehe() {
+  const hoehe = Math.round(kopfzeile.getBoundingClientRect().height);
+  document.documentElement.style.setProperty('--header-height', `${hoehe}px`);
+}
+new ResizeObserver(merkeKopfhoehe).observe(kopfzeile);
+merkeKopfhoehe();
+
 renderIconSlots(document.body);
 buildBoard();
 elements.newButton.addEventListener('click', () => openTodoDialog(null));
