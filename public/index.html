@@ -16,6 +16,10 @@
       <span data-icon="check"></span>
       <span><span class="wordmark__done">done</span>-ban</span>
     </p>
+    <nav class="viewnav" aria-label="Ansicht">
+      <button class="viewnav__item" type="button" id="view-board" aria-pressed="true">Board</button>
+      <button class="viewnav__item" type="button" id="view-learnings" aria-pressed="false">Learnings</button>
+    </nav>
     <div class="header__actions">
       <button class="btn btn--secondary" type="button" id="archive-button" aria-label="Archiv">
         <span data-icon="archive"></span>
@@ -25,6 +29,14 @@
       <button class="btn btn--primary" type="button" id="new-button" aria-label="Neues To-Do">
         <span data-icon="plus"></span>
         <span class="btn__label">Neues To-Do</span>
+      </button>
+      <button class="btn btn--secondary" type="button" id="export-button" aria-label="Learnings exportieren" hidden>
+        <span data-icon="download"></span>
+        <span class="btn__label">Export</span>
+      </button>
+      <button class="btn btn--primary" type="button" id="new-learning-button" aria-label="Neues Learning" hidden>
+        <span data-icon="plus"></span>
+        <span class="btn__label">Neues Learning</span>
       </button>
     </div>
   </header>
@@ -42,6 +54,29 @@
   </div>
 
   <main class="board" id="board"></main>
+
+  <main class="learnings" id="learnings-view" hidden>
+    <div class="learnings__filter">
+      <label class="sr-only" for="learning-search">Learnings durchsuchen</label>
+      <input class="input" id="learning-search" type="search" placeholder="Suchen in Titel, Erkenntnis, Kontext, Beispiel und Tags">
+      <label class="sr-only" for="learning-filter-type">Art</label>
+      <select class="input learnings__select" id="learning-filter-type">
+        <option value="">Alle Arten</option>
+        <option value="TIL">TIL</option>
+        <option value="DEBUGGING">Debugging</option>
+        <option value="DECISION">Entscheidung</option>
+      </select>
+      <label class="sr-only" for="learning-filter-status">Status</label>
+      <select class="input learnings__select" id="learning-filter-status">
+        <option value="">Alle Status</option>
+        <option value="DRAFT">Entwurf</option>
+        <option value="ACTIVE">Aktiv</option>
+        <option value="OUTDATED">Veraltet</option>
+      </select>
+    </div>
+    <div class="learnings__tags" id="learning-tags"></div>
+    <div class="learnings__list" id="learnings-list"></div>
+  </main>
 
   <!-- Dialog zum Anlegen und Bearbeiten -->
   <dialog class="dialog" id="todo-dialog" aria-labelledby="todo-dialog-title">
@@ -79,6 +114,10 @@
           <textarea class="input input--area input--area-sm" id="field-links" name="links"></textarea>
           <p class="field__hint">optional, einer pro Zeile</p>
         </div>
+        <div class="field" id="todo-learnings-field" hidden>
+          <span class="field__label">Verknüpfte Learnings</span>
+          <ul class="todo-learnings" id="todo-learnings"></ul>
+        </div>
         <p class="form-error" id="todo-error" role="alert" hidden>
           <span data-icon="warning"></span>
           <span id="todo-error-text"></span>
@@ -100,6 +139,81 @@
     <footer class="dialog__foot dialog__foot--split">
       <button class="btn btn--danger" type="button" id="archive-clear">Archiv leeren</button>
       <button class="btn btn--secondary" type="button" id="archive-close">Schließen</button>
+    </footer>
+  </dialog>
+
+  <!-- Learning erfassen und bearbeiten -->
+  <dialog class="dialog" id="learning-dialog" aria-labelledby="learning-dialog-title">
+    <form class="dialog__form" id="learning-form" novalidate>
+      <header class="dialog__head">
+        <h2 class="dialog__title" id="learning-dialog-title">Neues Learning</h2>
+      </header>
+      <div class="dialog__body">
+        <p class="learning__context" id="learning-task-hint" hidden></p>
+        <div class="field">
+          <label class="field__label" for="learning-title">Titel</label>
+          <input class="input" id="learning-title" type="text" required maxlength="200">
+        </div>
+        <div class="field">
+          <label class="field__label" for="learning-insight">Erkenntnis</label>
+          <textarea class="input input--area" id="learning-insight"></textarea>
+          <p class="field__hint">optional, Markdown erlaubt. Ohne Erkenntnis bleibt der Eintrag ein Entwurf.</p>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label class="field__label" for="learning-type">Art</label>
+            <select class="input" id="learning-type">
+              <option value="TIL">TIL</option>
+              <option value="DEBUGGING">Debugging</option>
+              <option value="DECISION">Entscheidung</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field__label" for="learning-project">Projekt</label>
+            <input class="input" id="learning-project" type="text" maxlength="120">
+          </div>
+        </div>
+        <div class="field">
+          <label class="field__label" for="learning-tags-input">Tags</label>
+          <input class="input" id="learning-tags-input" type="text" list="learning-tag-list" placeholder="docker, nodejs">
+          <datalist id="learning-tag-list"></datalist>
+          <p class="field__hint">optional, mehrere durch Komma getrennt</p>
+        </div>
+        <details class="learning__more">
+          <summary>Kontext und Beispiel</summary>
+          <div class="field">
+            <label class="field__label" for="learning-context">Kontext</label>
+            <textarea class="input input--area-sm" id="learning-context"></textarea>
+          </div>
+          <div class="field">
+            <label class="field__label" for="learning-example">Beispiel</label>
+            <textarea class="input input--area-sm" id="learning-example"></textarea>
+          </div>
+        </details>
+        <p class="form-error" id="learning-error" role="alert" hidden>
+          <span data-icon="warning"></span>
+          <span id="learning-error-text"></span>
+        </p>
+      </div>
+      <footer class="dialog__foot">
+        <span class="dialog__hint">Strg/Cmd + Enter speichert</span>
+        <button class="btn btn--secondary" type="button" id="learning-cancel">Abbrechen</button>
+        <button class="btn btn--primary" type="submit">Speichern</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- Detailansicht eines Learnings -->
+  <dialog class="dialog" id="learning-detail" aria-labelledby="learning-detail-title">
+    <header class="dialog__head">
+      <h2 class="dialog__title" id="learning-detail-title"></h2>
+    </header>
+    <div class="dialog__body" id="learning-detail-body"></div>
+    <footer class="dialog__foot dialog__foot--split">
+      <button class="btn btn--ghost btn--ghost-danger btn--sm" type="button" id="learning-detail-delete">Löschen</button>
+      <span class="dialog__spacer"></span>
+      <button class="btn btn--secondary" type="button" id="learning-detail-edit">Bearbeiten</button>
+      <button class="btn btn--secondary" type="button" id="learning-detail-close">Schließen</button>
     </footer>
   </dialog>
 

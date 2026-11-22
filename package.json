@@ -9,7 +9,8 @@
   },
   "scripts": {
     "prestart": "bash scripts/ensure-deps.sh",
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test test/"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",

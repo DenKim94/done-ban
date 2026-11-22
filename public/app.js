@@ -1,5 +1,7 @@
 // app.js: Frontend-Logik von done-ban (Board, Drag-and-Drop, Dialoge, Live-Verbindung).
 
+import { createLearnings } from './learnings.js';
+
 /** Die Spalten des Boards. Einzige Stelle, an der die Stati im Frontend stehen. */
 const COLUMNS = [
   { key: 'OPEN', label: 'Open' },
@@ -10,6 +12,7 @@ const COLUMNS = [
 ];
 
 const TAB_STORAGE_KEY = 'done-ban.activeStatus';
+const VIEW_STORAGE_KEY = 'done-ban.view';
 const TOAST_MS = 4000;
 
 // --- Icons ---------------------------------------------------------------
@@ -40,6 +43,11 @@ const ICONS = {
   sort: [['path', { d: 'M7 4v16M3 16l4 4 4-4M14 6h7M14 12h5M14 18h3' }]],
   sortAsc: [['path', { d: 'M7 20V4M3 8l4-4 4 4M14 6h3M14 12h5M14 18h7' }]],
   close: [['path', { d: 'M6 6l12 12M18 6 6 18' }]],
+  book: [
+    ['path', { d: 'M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5z' }],
+    ['path', { d: 'M8 7h7M8 11h5' }]
+  ],
+  download: [['path', { d: 'M12 4v11M8 11l4 4 4-4M5 20h14' }]],
   trash: [
     ['path', { d: 'M4 7h16M10 11v6M14 11v6' }],
     ['path', { d: 'M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13M9 7V4h6v3' }]
@@ -116,9 +124,13 @@ function todayIso() {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-/** Rechnet einen UTC-Zeitstempel aus SQLite in Ortszeit um. */
+/**
+ * Rechnet einen UTC-Zeitstempel in Ortszeit um. Aufgaben speichern
+ * 'YYYY-MM-DD HH:MM:SS', Learnings ISO-8601 mit Zeitzone; beides wird erkannt.
+ */
 function formatTimestamp(value) {
-  const date = new Date(`${value.replace(' ', 'T')}Z`);
+  const text = String(value ?? '');
+  const date = new Date(/[Zz]$|[+-]\d{2}:?\d{2}$/.test(text) ? text : `${text.replace(' ', 'T')}Z`);
   if (Number.isNaN(date.getTime())) return value;
   const pad = (number) => String(number).padStart(2, '0');
   return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()}, ${pad(date.getHours())}:${pad(date.getMinutes())}`;
@@ -178,6 +190,13 @@ const elements = {
   detailLinks: document.getElementById('detail-links'),
   detailMeta: document.getElementById('detail-meta'),
   detailClose: document.getElementById('detail-close'),
+  viewBoard: document.getElementById('view-board'),
+  viewLearnings: document.getElementById('view-learnings'),
+  learningsView: document.getElementById('learnings-view'),
+  newLearningButton: document.getElementById('new-learning-button'),
+  exportButton: document.getElementById('export-button'),
+  todoLearningsField: document.getElementById('todo-learnings-field'),
+  todoLearnings: document.getElementById('todo-learnings'),
   tagbar: document.getElementById('tagbar'),
   tagbarList: document.getElementById('tagbar-list'),
   confirmDialog: document.getElementById('confirm-dialog'),
@@ -200,6 +219,8 @@ let activeTag = null;
 let dragState = null;
 let placeholder = null;
 let reloadPending = false;
+/** Anzahl verknuepfter Learnings je Aufgabe, fuer die Anzeige auf der Karte. */
+let learningCounts = {};
 let wasDisconnected = false;
 let toastTimer = null;
 /* Die Verbindung wird in einer Variablen gehalten. Ohne eigene Referenz darf der
@@ -356,8 +377,27 @@ function createCard(todo) {
     date.append(hint);
   }
 
+  const anzahlLearnings = learningCounts[todo.id] ?? 0;
+  let learningHinweis = null;
+  if (anzahlLearnings > 0) {
+    learningHinweis = document.createElement('span');
+    learningHinweis.className = 'card__date';
+    learningHinweis.append(
+      createIcon('book'),
+      document.createTextNode(`${anzahlLearnings} Learning${anzahlLearnings === 1 ? '' : 's'}`)
+    );
+  }
+
   const actions = document.createElement('div');
   actions.className = 'card__actions';
+  const learningButton = document.createElement('button');
+  learningButton.className = 'btn btn--ghost btn--sm';
+  learningButton.type = 'button';
+  learningButton.title = 'Learning zu dieser Aufgabe erfassen';
+  learningButton.setAttribute('aria-label', `Learning erfassen zu: ${todo.title}`);
+  learningButton.append(createIcon('book'));
+  learningButton.addEventListener('click', () => learnings.oeffneDialog(null, todo));
+  actions.append(learningButton);
   const editButton = document.createElement('button');
   editButton.className = 'btn btn--ghost btn--sm';
   editButton.type = 'button';
@@ -380,7 +420,9 @@ function createCard(todo) {
   deleteButton.append(createIcon('trash'));
   deleteButton.addEventListener('click', () => deleteTodo(todo));
   actions.append(deleteButton);
-  footer.append(date, actions);
+  // Der Hinweis steht zwischen Datum und Aktionen, sofern es Learnings gibt.
+  if (learningHinweis) footer.append(date, learningHinweis, actions);
+  else footer.append(date, actions);
   card.append(footer);
 
   card.addEventListener('dblclick', () => openTodoDialog(todo.id));
@@ -405,6 +447,7 @@ async function loadBoard() {
     return;
   }
   todosById = new Map(data.todos.map((todo) => [todo.id, todo]));
+  learningCounts = data.learningCounts ?? {};
   renderBoard(data.todos);
   renderArchiveCount(data.archivedCount);
 }
@@ -641,8 +684,26 @@ function openTodoDialog(id = null) {
   elements.status.value = todo ? todo.status : COLUMNS[0].key;
   elements.links.value = todo ? todo.links.join('\n') : '';
   hideFormError();
+  zeigeVerknuepfteLearnings(todo);
   elements.todoDialog.showModal();
   elements.title.focus();
+}
+
+/** Listet im Bearbeiten-Dialog die Learnings, die an der Aufgabe haengen. */
+async function zeigeVerknuepfteLearnings(todo) {
+  elements.todoLearnings.replaceChildren();
+  elements.todoLearningsField.hidden = true;
+  if (!todo) return;
+  const verknuepft = await learnings.fuerAufgabe(todo.id);
+  if (verknuepft.length === 0) return;
+  elements.todoLearnings.replaceChildren(
+    ...verknuepft.map((learning) => {
+      const eintrag = document.createElement('li');
+      eintrag.textContent = learning.title;
+      return eintrag;
+    })
+  );
+  elements.todoLearningsField.hidden = false;
 }
 
 function showFormError(message) {
@@ -871,7 +932,8 @@ function connect() {
   eventSource.addEventListener('change', () => {
     // Waehrend eines laufenden Drags wird das Neuladen verschoben.
     if (dragState) reloadPending = true;
-    else void loadBoard();
+    else if (elements.learningsView.hidden) void loadBoard();
+    else void learnings.laden();
   });
   eventSource.addEventListener('open', () => {
     elements.banner.hidden = true;
@@ -886,7 +948,52 @@ function connect() {
   });
 }
 
+// --- Ansichtswechsel -----------------------------------------------------
+
+/** Schaltet zwischen Board und Learnings um. */
+function zeigeAnsicht(name) {
+  const istBoard = name === 'board';
+  elements.board.hidden = !istBoard;
+  elements.tabs.hidden = !istBoard;
+  elements.learningsView.hidden = istBoard;
+  elements.viewBoard.setAttribute('aria-pressed', String(istBoard));
+  elements.viewLearnings.setAttribute('aria-pressed', String(!istBoard));
+  elements.archiveButton.hidden = !istBoard;
+  elements.newButton.hidden = !istBoard;
+  elements.newLearningButton.hidden = istBoard;
+  elements.exportButton.hidden = istBoard;
+  if (!istBoard) {
+    elements.tagbar.hidden = true;
+    void learnings.laden();
+  } else {
+    void loadBoard();
+  }
+  try {
+    localStorage.setItem(VIEW_STORAGE_KEY, name);
+  } catch {
+    // Ohne localStorage startet die App beim naechsten Mal eben im Board.
+  }
+}
+
+/** Bietet den Export als JSON oder Markdown an. */
+function exportiere() {
+  const format = window.confirm(
+    'Export als JSON? Abbrechen liefert stattdessen eine Markdown-Datei.'
+  )
+    ? 'json'
+    : 'md';
+  window.location.href = `/api/learnings/export?format=${format}`;
+}
+
 // --- Start ---------------------------------------------------------------
+
+const learnings = createLearnings({
+  api,
+  createIcon,
+  showToast,
+  askConfirm,
+  formatTimestamp
+});
 
 renderIconSlots(document.body);
 buildBoard();
@@ -897,5 +1004,26 @@ elements.archiveButton.addEventListener('click', openArchive);
 elements.archiveClear.addEventListener('click', clearArchive);
 elements.archiveClose.addEventListener('click', () => elements.archiveDialog.close());
 elements.detailClose.addEventListener('click', () => elements.detailDialog.close());
-void loadBoard();
+elements.viewBoard.addEventListener('click', () => zeigeAnsicht('board'));
+elements.viewLearnings.addEventListener('click', () => zeigeAnsicht('learnings'));
+elements.newLearningButton.addEventListener('click', () => learnings.oeffneDialog());
+elements.exportButton.addEventListener('click', exportiere);
+
+// F-06: Taste L oeffnet die Schnellerfassung, nicht jedoch in Eingabefeldern.
+document.addEventListener('keydown', (ereignis) => {
+  if (ereignis.key !== 'l' && ereignis.key !== 'L') return;
+  if (ereignis.metaKey || ereignis.ctrlKey || ereignis.altKey) return;
+  const ziel = ereignis.target;
+  if (ziel instanceof HTMLElement && ziel.closest('input, textarea, select, [contenteditable]')) return;
+  if (document.querySelector('dialog[open]')) return;
+  ereignis.preventDefault();
+  learnings.oeffneDialog();
+});
+let startAnsicht = 'board';
+try {
+  if (localStorage.getItem(VIEW_STORAGE_KEY) === 'learnings') startAnsicht = 'learnings';
+} catch {
+  // Ohne localStorage bleibt es beim Board.
+}
+zeigeAnsicht(startAnsicht);
 connect();

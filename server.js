@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { openDatabase, STATUSES } from './db.js';
-import { validateTodo } from './validation.js';
+import { validateTodo, validateLearning } from './validation.js';
 
 /** Kennung der App, auch Antwort von /api/health. */
 const APP_ID = 'done-ban';
@@ -65,7 +65,15 @@ app.param('id', (req, res, next, value) => {
   if (!/^\d+$/.test(value) || Number(value) < 1) {
     return res.status(400).json({ error: 'Ungültige ID.' });
   }
-  req.todoId = Number(value);
+  req.resourceId = Number(value);
+  next();
+});
+
+app.param('learningId', (req, res, next, value) => {
+  if (!/^\d+$/.test(value) || Number(value) < 1) {
+    return res.status(400).json({ error: 'Ungültige ID.' });
+  }
+  req.learningId = Number(value);
   next();
 });
 
@@ -74,7 +82,11 @@ app.get('/api/health', (req, res) => {
 });
 
 app.get('/api/todos', (req, res) => {
-  res.json({ todos: repo.listActive(), archivedCount: repo.archivedCount() });
+  res.json({
+    todos: repo.listActive(),
+    archivedCount: repo.archivedCount(),
+    learningCounts: repo.learningCounts()
+  });
 });
 
 app.post('/api/todos', (req, res) => {
@@ -88,14 +100,14 @@ app.post('/api/todos', (req, res) => {
 app.put('/api/todos/:id', (req, res) => {
   const check = validateTodo(req.body);
   if (!check.ok) return res.status(400).json({ error: check.error });
-  const todo = repo.update(req.todoId, check.value);
+  const todo = repo.update(req.resourceId, check.value);
   if (!todo) return res.status(404).json({ error: 'Das To-Do wurde nicht gefunden.' });
   broadcastChange();
   res.json(todo);
 });
 
 app.delete('/api/todos/:id', (req, res) => {
-  if (!repo.remove(req.todoId)) {
+  if (!repo.remove(req.resourceId)) {
     return res.status(404).json({ error: 'Das To-Do wurde nicht gefunden.' });
   }
   broadcastChange();
@@ -110,7 +122,7 @@ app.patch('/api/todos/:id/position', (req, res) => {
   if (!Number.isInteger(body.index) || body.index < 0) {
     return res.status(400).json({ error: 'Ungültiger Index.' });
   }
-  if (!repo.move(req.todoId, body.status, body.index)) {
+  if (!repo.move(req.resourceId, body.status, body.index)) {
     return res.status(404).json({ error: 'Das To-Do wurde nicht gefunden.' });
   }
   broadcastChange();
@@ -118,7 +130,7 @@ app.patch('/api/todos/:id/position', (req, res) => {
 });
 
 app.post('/api/todos/:id/archive', (req, res) => {
-  const result = repo.archive(req.todoId);
+  const result = repo.archive(req.resourceId);
   if (result === 'not_found') {
     return res.status(404).json({ error: 'Das To-Do wurde nicht gefunden.' });
   }
@@ -152,6 +164,140 @@ app.delete('/api/archive', (req, res) => {
   const deleted = repo.clearArchive();
   broadcastChange();
   res.json({ deleted });
+});
+
+// --- Learnings ----------------------------------------------------------
+
+/** Baut aus allen Learnings eine lesbare Markdown-Datei (F-30). */
+function learningsAlsMarkdown(learnings) {
+  const zeilen = ['# Learnings aus done-ban', '', `Stand: ${new Date().toISOString()}`, ''];
+  for (const l of learnings) {
+    zeilen.push(`## ${l.title}`, '');
+    const kopf = [`Art: ${l.type}`, `Status: ${l.status}`, `Erstellt: ${l.createdAt}`];
+    if (l.tags.length > 0) kopf.push(`Tags: ${l.tags.map((t) => `#${t}`).join(' ')}`);
+    if (l.project) kopf.push(`Projekt: ${l.project}`);
+    zeilen.push(kopf.join(' · '), '');
+    if (l.insight) zeilen.push('### Erkenntnis', '', l.insight, '');
+    if (l.context) zeilen.push('### Kontext', '', l.context, '');
+    if (l.example) zeilen.push('### Beispiel', '', l.example, '');
+    if (l.todos.length > 0) {
+      zeilen.push('### Verknüpfte Aufgaben', '');
+      for (const todo of l.todos) zeilen.push(`- ${todo.title} (${todo.status})`);
+      zeilen.push('');
+    }
+    zeilen.push('---', '');
+  }
+  return zeilen.join('\n');
+}
+
+// Der Export steht bewusst vor /api/learnings/:id, sonst griffe die ID-Pruefung.
+app.get('/api/learnings/export', (req, res) => {
+  const learnings = repo.listLearnings({});
+  if (req.query.format === 'md') {
+    res.type('text/markdown; charset=utf-8');
+    res.set('Content-Disposition', 'attachment; filename="learnings.md"');
+    return res.send(learningsAlsMarkdown(learnings));
+  }
+  res.set('Content-Disposition', 'attachment; filename="learnings.json"');
+  res.json({ exportedAt: new Date().toISOString(), learnings });
+});
+
+app.get('/api/learnings', (req, res) => {
+  const { q = '', tag = '', type = '', status = '' } = req.query;
+  res.json({
+    learnings: repo.listLearnings({
+      q: String(q),
+      tag: String(tag),
+      type: String(type),
+      status: String(status)
+    }),
+    tags: repo.listTags()
+  });
+});
+
+app.get('/api/learnings/:id', (req, res) => {
+  const learning = repo.getLearning(req.resourceId);
+  if (!learning) return res.status(404).json({ error: 'Das Learning wurde nicht gefunden.' });
+  res.json(learning);
+});
+
+app.post('/api/learnings', (req, res) => {
+  const check = validateLearning(req.body);
+  if (!check.ok) return res.status(400).json({ error: check.error });
+
+  // Beim Anlegen aus einer Aufgabe heraus wird direkt verknuepft (F-16).
+  let todoId = null;
+  const roh = (req.body ?? {}).todoId;
+  if (roh !== undefined && roh !== null && roh !== '') {
+    if (!Number.isInteger(roh) || roh < 1) {
+      return res.status(400).json({ error: 'Ungültige ID.' });
+    }
+    if (!repo.todoExists(roh)) {
+      return res.status(404).json({ error: 'Das To-Do wurde nicht gefunden.' });
+    }
+    todoId = roh;
+  }
+
+  const learning = repo.createLearning(check.value, todoId);
+  broadcastChange();
+  res.status(201).json(learning);
+});
+
+app.patch('/api/learnings/:id', (req, res) => {
+  const check = validateLearning(req.body);
+  if (!check.ok) return res.status(400).json({ error: check.error });
+  const learning = repo.updateLearning(req.resourceId, check.value);
+  if (!learning) return res.status(404).json({ error: 'Das Learning wurde nicht gefunden.' });
+  broadcastChange();
+  res.json(learning);
+});
+
+app.delete('/api/learnings/:id', (req, res) => {
+  if (!repo.deleteLearning(req.resourceId)) {
+    return res.status(404).json({ error: 'Das Learning wurde nicht gefunden.' });
+  }
+  broadcastChange();
+  res.status(204).end();
+});
+
+app.post('/api/learnings/:id/review', (req, res) => {
+  if (!repo.reviewLearning(req.resourceId)) {
+    return res.status(404).json({ error: 'Das Learning wurde nicht gefunden.' });
+  }
+  broadcastChange();
+  res.status(204).end();
+});
+
+app.get('/api/tags', (req, res) => {
+  res.json({ tags: repo.listTags() });
+});
+
+// Verknuepfungen zwischen Aufgabe und Learning
+app.get('/api/todos/:id/learnings', (req, res) => {
+  if (!repo.todoExists(req.resourceId)) {
+    return res.status(404).json({ error: 'Das To-Do wurde nicht gefunden.' });
+  }
+  res.json({ learnings: repo.learningsOfTodo(req.resourceId) });
+});
+
+app.put('/api/todos/:id/learnings/:learningId', (req, res) => {
+  if (!repo.todoExists(req.resourceId)) {
+    return res.status(404).json({ error: 'Das To-Do wurde nicht gefunden.' });
+  }
+  if (!repo.getLearning(req.learningId)) {
+    return res.status(404).json({ error: 'Das Learning wurde nicht gefunden.' });
+  }
+  repo.linkLearning(req.resourceId, req.learningId);
+  broadcastChange();
+  res.status(204).end();
+});
+
+app.delete('/api/todos/:id/learnings/:learningId', (req, res) => {
+  if (!repo.unlinkLearning(req.resourceId, req.learningId)) {
+    return res.status(404).json({ error: 'Die Verknüpfung wurde nicht gefunden.' });
+  }
+  broadcastChange();
+  res.status(204).end();
 });
 
 // Server-Sent Events: haelt die Verbindung zu jedem offenen Tab.

@@ -1,8 +1,11 @@
 // validation.js: Prueft die Eingaben fuer To-Dos (Beschreibung, Zieldatum, Links, Status).
 
-import { STATUSES } from './db.js';
+import { STATUSES, LEARNING_TYPES, LEARNING_STATUSES } from './db.js';
 
 const MAX_TITLE = 120;
+const MAX_LEARNING_TITLE = 200;
+const MAX_LEARNING_TEXT = 20000;
+const MAX_LEARNING_TAGS = 20;
 const MAX_DESCRIPTION = 1000;
 const MAX_LINKS = 20;
 const MAX_TAG = 32;
@@ -124,4 +127,102 @@ export function validateTodo(body) {
 
   if (errors.length > 0) return { ok: false, error: errors.join(' ') };
   return { ok: true, value: { title, description, tag, dueDate, links, status } };
+}
+
+/**
+ * Prueft einen Request-Body fuer Learnings. Pflicht ist nur der Titel (F-01),
+ * alles andere ist optional. Der Status ergibt sich sonst aus der Erkenntnis.
+ * @returns {{ok: true, value: object} | {ok: false, error: string}}
+ */
+export function validateLearning(body) {
+  const errors = [];
+  const input = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
+
+  // Titel
+  let title = '';
+  if (typeof input.title !== 'string' || input.title.trim() === '') {
+    errors.push('Der Titel fehlt.');
+  } else {
+    title = input.title.trim();
+    if (title.length > MAX_LEARNING_TITLE) {
+      errors.push(`Der Titel darf höchstens ${MAX_LEARNING_TITLE} Zeichen lang sein.`);
+    }
+  }
+
+  // Textfelder
+  const texte = {};
+  for (const feld of ['insight', 'context', 'example', 'project']) {
+    const wert = input[feld];
+    if (wert === undefined || wert === null) {
+      texte[feld] = '';
+      continue;
+    }
+    if (typeof wert !== 'string') {
+      errors.push(`Das Feld ${feld} muss Text sein.`);
+      texte[feld] = '';
+      continue;
+    }
+    texte[feld] = wert.trim();
+    if (texte[feld].length > MAX_LEARNING_TEXT) {
+      errors.push(`Das Feld ${feld} darf höchstens ${MAX_LEARNING_TEXT} Zeichen lang sein.`);
+    }
+  }
+
+  // Art
+  let type;
+  if (input.type !== undefined && input.type !== null && input.type !== '') {
+    if (!LEARNING_TYPES.includes(input.type)) errors.push('Ungültige Art.');
+    else type = input.type;
+  }
+
+  // Status: nur ausdrueckliche Angaben werden geprueft, sonst leitet db.js ihn ab.
+  let status;
+  if (input.status !== undefined && input.status !== null && input.status !== '') {
+    if (!LEARNING_STATUSES.includes(input.status)) errors.push('Ungültiger Status.');
+    else status = input.status;
+  }
+
+  // Tags: getrimmt, ohne fuehrende Raute, ohne Dubletten (Gross/Klein egal)
+  let tags = [];
+  if (input.tags !== undefined && input.tags !== null) {
+    if (!Array.isArray(input.tags)) {
+      errors.push('Die Tags müssen als Liste übergeben werden.');
+    } else {
+      const gesehen = new Set();
+      for (const eintrag of input.tags) {
+        const name = normalizeTag(eintrag);
+        if (name === '') continue;
+        if (name.length > MAX_TAG) {
+          errors.push(`Ein Tag darf höchstens ${MAX_TAG} Zeichen lang sein.`);
+          continue;
+        }
+        if (!TAG_PATTERN.test(name)) {
+          errors.push('Tags dürfen nur Buchstaben, Ziffern, Bindestrich und Unterstrich enthalten.');
+          continue;
+        }
+        const schluessel = name.toLowerCase();
+        if (gesehen.has(schluessel)) continue;
+        gesehen.add(schluessel);
+        tags.push(name);
+      }
+      if (tags.length > MAX_LEARNING_TAGS) {
+        errors.push(`Es sind höchstens ${MAX_LEARNING_TAGS} Tags erlaubt.`);
+      }
+    }
+  }
+
+  if (errors.length > 0) return { ok: false, error: [...new Set(errors)].join(' ') };
+  return {
+    ok: true,
+    value: {
+      title,
+      insight: texte.insight,
+      context: texte.context,
+      example: texte.example,
+      project: texte.project,
+      type,
+      status,
+      tags
+    }
+  };
 }

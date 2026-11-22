@@ -121,11 +121,57 @@ letzte Browser-Tab geschlossen wird, oder von Hand mit `pkill -f "node server.js
 Überfällige To-Dos werden hervorgehoben. Sind mehrere Tabs geöffnet, aktualisieren sich alle automatisch.
 Beim Löschen und beim Leeren des Archivs erscheint eine Sicherheitsabfrage im Design der Anwendung.
 
+Neben dem Board gibt es die Ansicht **Learnings**: eine eigene Sammlung für Erkenntnisse aus dem
+Arbeitsalltag, die sich mit Aufgaben verknüpfen lässt. Umgeschaltet wird über die Navigation in der
+Kopfzeile.
+
 done-ban folgt der Systemeinstellung für Hell- und Dunkelmodus. Im Dunkelmodus sind die Karten
 heller als ihre Spalte, damit sie sichtbar darüber liegen.
 
 Auf schmalen Fenstern (unter 768 Pixel) wird nur eine Spalte angezeigt, die Auswahl erfolgt über
 Status-Tabs. Drag-and-Drop gibt es dort nicht, der Status wird über den Bearbeiten-Dialog geändert.
+
+## Learnings
+
+Learnings sind keine Aufgaben: Sie werden nicht erledigt, sondern nachgeschlagen und gepflegt.
+Deshalb stehen sie nicht auf dem Board, sondern in einer eigenen Ansicht — dort allerdings
+ebenfalls als Karten.
+
+| Aktion | So geht es |
+|---|---|
+| Learning erfassen | Button "Neues Learning" in der Kopfzeile oder Taste `L`. Pflicht ist nur der Titel. `Strg`/`Cmd` + `Enter` speichert. |
+| Aus einer Aufgabe erfassen | Buch-Symbol auf der Karte. Das Learning wird automatisch mit der Aufgabe verknüpft, die Karte zeigt danach die Anzahl. |
+| Details ansehen | Klick auf die Karte. Erkenntnis, Kontext und Beispiel werden als Markdown dargestellt. |
+| Bearbeiten, löschen | Im Detaildialog. Gelöscht wird erst nach Bestätigung. |
+| Suchen | Suchfeld über der Liste, durchsucht Titel, Erkenntnis, Kontext, Beispiel und Tags. |
+| Filtern | Auswahlfelder für Art und Status, dazu die Tag-Leiste. Alles kombinierbar mit der Suche. |
+| Exportieren | Button "Export": JSON (vollständig) oder Markdown (lesbar, eine Datei). |
+
+### Felder eines Learnings
+
+| Feld | Pflicht | Hinweise |
+|---|---|---|
+| Titel | ja | Höchstens 200 Zeichen. |
+| Erkenntnis | nein | Markdown inklusive Code-Blöcken. Solange sie leer ist, bleibt der Eintrag ein **Entwurf**; mit Inhalt wird er beim Speichern **aktiv**. |
+| Art | nein | `TIL`, `Debugging` oder `Entscheidung`, Standard `TIL`. |
+| Projekt | nein | Freitext. |
+| Tags | nein | Mehrere, durch Komma getrennt. Groß- und Kleinschreibung spielt keine Rolle: `Docker` und `docker` sind derselbe Tag. Vorhandene Tags werden vorgeschlagen. |
+| Kontext, Beispiel | nein | Unter "Kontext und Beispiel" aufklappbar, ebenfalls Markdown. |
+
+Wird eine Aufgabe gelöscht, bleiben ihre Learnings erhalten — nur die Verknüpfung entfällt.
+
+Markdown wird ohne zusätzliche Bibliothek dargestellt: Der Text wird zerlegt und über DOM-Methoden
+aufgebaut, Inhalte landen ausschließlich als Text im Dokument. Eingefügtes HTML oder JavaScript kann
+dadurch nicht ausgeführt werden.
+
+## Tests
+
+```bash
+npm test
+```
+
+Führt die Tests aus `test/` mit dem eingebauten `node:test` aus, ohne weitere Abhängigkeit.
+Abgedeckt sind Datenmodell, Migration, Verknüpfung mit Aufgaben, Suche und Validierung.
 
 ## Konfiguration
 
@@ -169,12 +215,14 @@ done-ban/
 ├── server.js           # HTTP-Server, REST-API, Lebenszyklus
 ├── db.js               # Schema, Sortierlogik, Datenbankzugriff
 ├── validation.js       # Prüfung der Eingaben
+├── test/               # Tests für node:test
 ├── start.sh            # Startskript
 ├── start.command       # macOS-Wrapper für den Doppelklick im Terminal
 ├── done-ban.app/       # Start ohne Terminal-Fenster
 ├── scripts/
 │   └── ensure-deps.sh  # prüft und installiert Abhängigkeiten
-├── public/             # Oberfläche (index.html, style.css, app.js, icon.png)
+├── public/             # Oberfläche (index.html, style.css, app.js,
+│                       #   learnings.js, markdown.js, icon.png)
 └── database/           # wird beim ersten Start angelegt
     └── todos.db        # die SQLite-Datei mit allen To-Dos
 ```
