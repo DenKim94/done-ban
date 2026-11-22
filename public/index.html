@@ -161,7 +161,19 @@
         </div>
         <div class="field-row">
           <div class="field">
-            <label class="field__label" for="learning-type">Art</label>
+            <span class="field__label field__label--mit-hinweis">
+              <label for="learning-type">Art</label>
+              <span class="hint">
+                <button class="hint__button" type="button" aria-label="Erklärung der Arten" aria-describedby="type-hint">
+                  <span data-icon="info"></span>
+                </button>
+                <span class="hint__bubble" id="type-hint" role="tooltip">
+                  <span class="hint__row"><strong>TIL</strong> Wissen oder Konzept, das neu dazugekommen ist.</span>
+                  <span class="hint__row"><strong>Debugging</strong> Ein Fehler mit Ursache und Lösung.</span>
+                  <span class="hint__row"><strong>Entscheidung</strong> Eine Entscheidung samt Abwägung.</span>
+                </span>
+              </span>
+            </span>
             <select class="input" id="learning-type">
               <option value="TIL">TIL</option>
               <option value="DEBUGGING">Debugging</option>

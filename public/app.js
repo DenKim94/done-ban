@@ -48,6 +48,10 @@ const ICONS = {
     ['path', { d: 'M8 7h7M8 11h5' }]
   ],
   download: [['path', { d: 'M12 4v11M8 11l4 4 4-4M5 20h14' }]],
+  info: [
+    ['circle', { cx: 12, cy: 12, r: 9 }],
+    ['path', { d: 'M12 11v5M12 7.5h.01' }]
+  ],
   trash: [
     ['path', { d: 'M4 7h16M10 11v6M14 11v6' }],
     ['path', { d: 'M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13M9 7V4h6v3' }]

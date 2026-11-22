@@ -238,6 +238,39 @@ body.app {
 .dialog__hint { margin-right: auto; color: var(--muted); font-size: 12px; }
 .dialog__spacer { flex: 1; }
 
+/* ---------- Kurzerklaerung am Info-Symbol ---------- */
+.field__label--mit-hinweis { display: inline-flex; align-items: center; gap: var(--space-1); }
+.hint { position: relative; display: inline-flex; }
+.hint__button {
+  appearance: none; -webkit-appearance: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; padding: 0;
+  border: 0; border-radius: var(--radius-full);
+  background: transparent; color: var(--muted); cursor: help;
+  transition: color 150ms ease-out;
+}
+.hint__button .icon { width: 15px; height: 15px; }
+.hint__button:hover, .hint__button:focus-visible { color: var(--primary); }
+/* Die Blase haengt am Symbol und erscheint beim Zeigen wie beim Fokussieren,
+   damit sie auch per Tastatur und auf Touch-Geraeten erreichbar ist. */
+.hint__bubble {
+  position: absolute; left: 0; top: calc(100% + var(--space-1)); z-index: 30;
+  display: flex; flex-direction: column; gap: var(--space-1);
+  width: max-content; max-width: min(320px, 70vw);
+  padding: var(--space-3);
+  /* --column statt --surface: Der Dialog ist selbst eine Flaeche in --surface,
+     die Blase waere darauf sonst nicht zu erkennen. */
+  background: var(--column); color: var(--text);
+  border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow-raised);
+  font-size: 12px; line-height: 16px; font-weight: 400;
+  opacity: 0; visibility: hidden;
+  transition: opacity 150ms ease-out;
+}
+.hint__row strong { color: var(--primary); }
+.hint:hover .hint__bubble,
+.hint:focus-within .hint__bubble { opacity: 1; visibility: visible; }
+
 /* ---------- Markdown-Darstellung ---------- */
 .md { overflow-wrap: anywhere; }
 .md__paragraph { margin: var(--space-2) 0 0; white-space: pre-wrap; }
