@@ -47,7 +47,8 @@ const ICONS = {
     ['path', { d: 'M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5z' }],
     ['path', { d: 'M8 7h7M8 11h5' }]
   ],
-  download: [['path', { d: 'M12 4v11M8 11l4 4 4-4M5 20h14' }]],
+  // Pfeil nach oben aus der Grundlinie heraus: Daten verlassen die App.
+  export: [['path', { d: 'M12 18V7M8 11l4-4 4 4M5 20h14' }]],
   info: [
     ['circle', { cx: 12, cy: 12, r: 9 }],
     ['path', { d: 'M12 11v5M12 7.5h.01' }]
