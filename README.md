@@ -155,7 +155,7 @@ ebenfalls als Karten.
 | Erkenntnis | nein | Markdown inklusive Code-Blöcken. Solange sie leer ist, bleibt der Eintrag ein **Entwurf**; mit Inhalt wird er beim Speichern **aktiv**. |
 | Art | nein | `TIL`, `Debugging` oder `Entscheidung`, Standard `TIL`. Das Info-Symbol neben dem Feld erklärt die drei Arten: **TIL** für Wissen oder ein Konzept, **Debugging** für einen Fehler mit Ursache und Lösung, **Entscheidung** für eine Entscheidung samt Abwägung. |
 | Projekt | nein | Freitext. |
-| Tags | nein | Mehrere, durch Komma getrennt. Groß- und Kleinschreibung spielt keine Rolle: `Docker` und `docker` sind derselbe Tag. Vorhandene Tags werden vorgeschlagen. |
+| Tags | nein | Mehrere, durch Komma getrennt. Groß- und Kleinschreibung spielt keine Rolle: `Docker` und `docker` sind derselbe Tag. Vorhandene Tags werden vorgeschlagen. Ein Tag, den kein Learning mehr verwendet, verschwindet automatisch aus der Filterleiste und aus den Vorschlägen. |
 | Kontext, Beispiel | nein | Unter "Kontext und Beispiel" aufklappbar, ebenfalls Markdown. |
 
 Wird eine Aufgabe gelöscht, bleiben ihre Learnings erhalten — nur die Verknüpfung entfällt.

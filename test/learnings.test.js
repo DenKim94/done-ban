@@ -123,6 +123,36 @@ test('F-22: Die Suche findet auch ueber Tags', () => {
   repo.close();
 });
 
+test('Ein ersetzter Tag bleibt nicht ungenutzt stehen', () => {
+  const repo = neueDatenbank();
+  const learning = repo.createLearning({ title: 'Mit Tag', tags: ['Learning01'] });
+  assert.deepEqual(repo.listTags(), ['Learning01']);
+
+  repo.updateLearning(learning.id, { title: 'Mit Tag', tags: ['Learning02'] });
+  assert.deepEqual(repo.listTags(), ['Learning02'], 'der alte Tag ist weg');
+  repo.close();
+});
+
+test('Ein Tag bleibt, solange ihn ein anderes Learning nutzt', () => {
+  const repo = neueDatenbank();
+  const erstes = repo.createLearning({ title: 'Erstes', tags: ['gemeinsam'] });
+  repo.createLearning({ title: 'Zweites', tags: ['gemeinsam'] });
+
+  repo.updateLearning(erstes.id, { title: 'Erstes', tags: [] });
+  assert.deepEqual(repo.listTags(), ['gemeinsam'], 'das zweite Learning haelt ihn');
+  repo.close();
+});
+
+test('Das Loeschen eines Learnings raeumt seine Tags mit ab', () => {
+  const repo = neueDatenbank();
+  const learning = repo.createLearning({ title: 'Allein', tags: ['nurhier'] });
+  repo.createLearning({ title: 'Anderes', tags: ['bleibt'] });
+
+  repo.deleteLearning(learning.id);
+  assert.deepEqual(repo.listTags(), ['bleibt']);
+  repo.close();
+});
+
 test('F-25: Loeschen entfernt das Learning', () => {
   const repo = neueDatenbank();
   const learning = repo.createLearning({ title: 'Weg damit' });

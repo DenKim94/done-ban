@@ -201,6 +201,11 @@ export function openDatabase(file) {
   migrate(db);
   db.pragma('foreign_keys = ON');
   db.exec(SCHEMA_LEARNINGS);
+  // Einmalig beim Start: Tags aus frueheren Versionen aufraeumen, die ohne
+  // Verwendung zurueckgeblieben sind.
+  db.prepare(
+    'DELETE FROM tags WHERE NOT EXISTS (SELECT 1 FROM learning_tags lt WHERE lt.tag_id = tags.id)'
+  ).run();
 
   const stmt = {
     byId: db.prepare('SELECT * FROM todos WHERE id = ?'),
@@ -370,6 +375,11 @@ export function openDatabase(file) {
     tagByName: db.prepare('SELECT id FROM tags WHERE name = ? COLLATE NOCASE'),
     allTags: db.prepare('SELECT name FROM tags ORDER BY name COLLATE NOCASE'),
     clearTags: db.prepare('DELETE FROM learning_tags WHERE learning_id = ?'),
+    // Tags gehoeren keinem Learning mehr: Sie wuerden sonst dauerhaft in der
+    // Filterleiste stehen bleiben, obwohl sie niemand mehr verwendet.
+    verwaisteTags: db.prepare(
+      'DELETE FROM tags WHERE NOT EXISTS (SELECT 1 FROM learning_tags lt WHERE lt.tag_id = tags.id)'
+    ),
     linkTag: db.prepare(
       'INSERT INTO learning_tags (learning_id, tag_id) VALUES (?, ?) ON CONFLICT DO NOTHING'
     ),
@@ -401,6 +411,8 @@ export function openDatabase(file) {
       const treffer = lern.tagByName.get(name);
       if (treffer) lern.linkTag.run(learningId, treffer.id);
     }
+    // Ein ersetzter Tag kann damit ohne Verwendung dastehen und faellt weg.
+    lern.verwaisteTags.run();
   }
 
   /**
@@ -500,7 +512,13 @@ export function openDatabase(file) {
     getLearning: (id) => learningMitBezuegen(lern.byId.get(id)),
     createLearning,
     updateLearning,
-    deleteLearning: (id) => lern.remove.run(id).changes > 0,
+    deleteLearning: db.transaction((id) => {
+      const geloescht = lern.remove.run(id).changes > 0;
+      // Das Loeschen raeumt learning_tags per Fremdschluessel ab, die Tags
+      // selbst bleiben aber stehen und werden hier mit entfernt.
+      if (geloescht) lern.verwaisteTags.run();
+      return geloescht;
+    }),
     reviewLearning: (id) => lern.review.run(id).changes > 0,
     listTags: () => lern.allTags.all().map((eintrag) => eintrag.name),
     learningsOfTodo: (todoId) =>
