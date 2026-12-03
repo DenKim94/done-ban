@@ -164,6 +164,21 @@ Markdown wird ohne zusätzliche Bibliothek dargestellt: Der Text wird zerlegt un
 aufgebaut, Inhalte landen ausschließlich als Text im Dokument. Eingefügtes HTML oder JavaScript kann
 dadurch nicht ausgeführt werden.
 
+Unterstützt werden Überschriften (`#` bis `######`), Aufzählungen, nummerierte Listen, Zitate,
+Code-Blöcke mit ``` oder `~~~` sowie `**fett**`, `*kursiv*`, `` `Code` `` und `[Text](https://…)`.
+Als Linkziel sind nur `http` und `https` erlaubt, alles andere bleibt sichtbarer Text.
+
+Der Darsteller ist auf Tippfehler ausgelegt und bricht bei keiner Eingabe ab:
+
+| Eingabe | Darstellung |
+| --- | --- |
+| Zaun mit vier oder mehr Backticks | gilt als Code-Block, drei Backticks schließen ihn wieder |
+| Code-Block ohne schließenden Zaun | endet am Ende des Textes |
+| unpaarige `*`, `` ` `` oder Klammern | bleiben als Text stehen |
+| Link ohne Ziel oder mit `javascript:` | wird unverändert als Text angezeigt |
+
+Was sich nicht deuten lässt, erscheint als Absatz — verschluckt wird nichts.
+
 ## Tests
 
 ```bash
@@ -171,7 +186,8 @@ npm test
 ```
 
 Führt die Tests aus `test/` mit dem eingebauten `node:test` aus, ohne weitere Abhängigkeit.
-Abgedeckt sind Datenmodell, Migration, Verknüpfung mit Aufgaben, Suche und Validierung.
+Abgedeckt sind Datenmodell, Migration, Verknüpfung mit Aufgaben, Suche, Validierung und der
+Markdown-Darsteller inklusive fehlerhafter Eingaben.
 
 ## Konfiguration
 

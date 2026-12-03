@@ -102,13 +102,16 @@ export function createLearnings({ api, createIcon, showToast, askConfirm, format
    * einen Hinweis ersetzt, Auszeichnungen entfallen, Zeilen werden verbunden.
    */
   function alsVorschau(text) {
-    return String(text)
-      .replace(/```[\s\S]*?(```|$)/g, ' [Code] ')
-      .replace(/`([^`]*)`/g, '$1')
-      .replace(/\*\*([^*]*)\*\*/g, '$1')
-      .replace(/\*([^*]*)\*/g, '$1')
-      .replace(/^\s*[-*+]\s+/gm, '')
-      .replace(/^#{1,4}\s+/gm, '')
+    return String(text ?? '')
+      // Zaeune mit drei oder mehr Zeichen, auch ohne Abschluss (Tippfehler).
+      .replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, ' [Code] ')
+      .replace(/`+([^`]*)`+/g, '$1')
+      .replace(/\*\*([\s\S]*?)\*\*/g, '$1')
+      .replace(/\*([^*\n]+)\*/g, '$1')
+      .replace(/\[([^[\]]*)\]\(([^()\s]*)\)/g, '$1')
+      .replace(/^[ \t]{0,8}[-*+][ \t]+/gm, '')
+      .replace(/^ {0,3}#{1,6}[ \t]+/gm, '')
+      .replace(/^ {0,3}>[ \t]?/gm, '')
       .replace(/\s+/g, ' ')
       .trim();
   }
